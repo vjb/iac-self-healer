@@ -5,7 +5,8 @@
 repeats = 3
 max_attempts = 4
 max_calls = 260
-# `run` refuses a --max-usd above this, and stops before any call that could pass the limit it was given.
+# `run` refuses a --max-usd above this ceiling. Raising it is a deliberate edit to this line. It is not a guarantee:
+# the hard stop is a credit limit set on the OpenRouter key itself.
 ceiling_usd = 5.90
 
 [test_writer]

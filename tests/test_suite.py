@@ -4,6 +4,7 @@ import pytest
 from conftest import TASKS, fake_sandbox
 
 from healer.fake import FakeTestWriter
+from healer.models import ModelError
 from healer.suite import problems, write_suite
 from healer.template import extract, to_json
 
@@ -51,6 +52,25 @@ def test_a_task_without_valid_tests_is_dropped_after_three_tries(task):
             return "```python\nx = 1\n```"
 
     writer = Writer()
-    suite, history = write_suite(task, writer, fake_sandbox({}))
-    assert suite is None
-    assert writer.asked == len(history) == 3
+    notes = []
+    assert write_suite(task, writer, notes.append, fake_sandbox({})) is None
+    assert writer.asked == 3
+    assert [note["try"] for note in notes if "draft" in note] == [1, 2, 3]
+
+
+def test_drafts_are_kept_when_the_writer_fails_part_way(task):
+    replies = ["```python\nx = 1\n```"]
+
+    class Writer:
+        name = "stub"
+
+        def ask(self, system, user):
+            if not replies:
+                raise ModelError("lost")
+            return replies.pop()
+
+    notes = []
+    with pytest.raises(ModelError):
+        write_suite(task, Writer(), notes.append, fake_sandbox({}))
+    assert notes[0]["draft"].strip() == "x = 1"
+    assert notes[1]["problems"]

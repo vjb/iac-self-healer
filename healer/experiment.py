@@ -13,7 +13,7 @@ from typing import Any
 from healer import sandbox
 from healer.fake import FakeBuilder, FakeTestWriter
 from healer.loop import compare_arms
-from healer.models import Budget, BudgetExceeded, ChatModel, Model, ModelError
+from healer.models import Budget, BudgetExceeded, ChatModel, Model, ModelError, most_tokens
 from healer.prompts import BUILDER, TEST_WRITER, build_request, test_request
 from healer.suite import WRITER_TRIES, write_suite
 from healer.tasks import Task
@@ -23,6 +23,9 @@ from healer.verdict import judge
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "experiment.toml"
+# Tokens. The builder gets at most ten findings of 600 characters. The test writer's list has no cap, but this is
+# room for about 60 problems, and the prompt asks for at most 8 tests.
+MOST_FEEDBACK = 6000
 
 
 def settings(path: Path = SETTINGS) -> dict[str, Any]:
@@ -55,20 +58,21 @@ def real_models(config: dict[str, Any], budget: Budget) -> tuple[ChatModel, Chat
 
 @dataclass
 class Recorded:
-    """Saves every request and reply the moment it arrives, so a run that stops early loses nothing."""
+    """Gives a fake model the same record as a real one: the request first, then its reply."""
 
     model: Model
-    role: str
-    save: Callable[[str, dict[str, Any]], None]
+    record: Callable[[dict[str, Any]], None]
+    sent: int = 0
 
     def __post_init__(self) -> None:
         self.name = self.model.name
 
     def ask(self, system: str, user: str) -> str:
+        self.sent += 1
+        entry = {"id": self.sent, "model": self.name}
+        self.record({"event": "request", **entry, "system": system, "user": user})
         reply = self.model.ask(system, user)
-        usage = getattr(self.model, "usage", None)
-        record = {"role": self.role, "model": self.name, "system": system, "user": user, "reply": reply}
-        self.save("calls.jsonl", {**record, "usage": usage[-1] if usage else None})
+        self.record({"event": "reply", **entry, "reply": reply, "finish_reason": None})
         return reply
 
 
@@ -96,13 +100,24 @@ def run(
             handle.write(json.dumps({"fake_models": fake, **record}) + "\n")
 
     solved: dict[str, list[dict[str, bool]]] = {}
-    counts = {"attempts": 0, "simulator_gaps": 0}
+    counts = {"attempts": 0, "simulator_gaps": 0, "cut_off_replies": 0}
+
+    def recorded(model: Model, role: str) -> Model:
+        def record(entry: dict[str, Any]) -> None:
+            save("calls.jsonl", {"role": role, **entry, "id": f"{role}-{entry['id']}"})
+            counts["cut_off_replies"] += entry.get("finish_reason") == "length"
+
+        if isinstance(model, ChatModel):
+            model.record = record
+            return model
+        return Recorded(model, record)
+
     stopped = None
     try:
         _run_all(
             tasks,
-            Recorded(writer, "test_writer", save),
-            Recorded(builder, "builder", save),
+            recorded(writer, "test_writer"),
+            recorded(builder, "builder"),
             tools, repeats, max_attempts, save, solved, counts,
         )  # fmt: skip
     except (BudgetExceeded, ModelError) as error:
@@ -150,8 +165,8 @@ def _run_all(
     # Every suite is written, checked and frozen before the builder is asked for anything.
     suites = {}
     for task in tasks:
-        suite, history = write_suite(task, writer)
-        save("hidden_tests.jsonl", {"task": task.id, "sha256": suite and suite.sha256, "tries": history})
+        suite = write_suite(task, writer, lambda entry: save("hidden_tests.jsonl", entry))
+        save("hidden_tests.jsonl", {"task": task.id, "accepted": bool(suite), "sha256": suite and suite.sha256})
         print(f"{task.id}: hidden tests {'accepted' if suite else 'REJECTED, task left out'}", flush=True)
         if suite:
             suites[task.id] = suite
@@ -187,50 +202,53 @@ def dry_run(tasks: list[Task], out: Path) -> dict[str, Any]:
 def estimate(tasks: list[Task], config: dict[str, Any]) -> dict[str, Any]:
     """Calls, tokens and dollars before a real run. Makes no calls.
 
-    "Likely" assumes 1.5 tries per test suite, half of first replies wrong, two more tries in each retry
-    arm, and replies of `likely_output_tokens`. "Most" assumes every try is used and every reply is as
-    long as allowed.
+    "Likely" assumes 3.5 characters a token, 1.5 tries per test suite, half of first replies wrong, two more
+    tries in each retry arm, and replies of `likely_output_tokens`. "Most" assumes every try is used, every
+    reply is as long as allowed, and a token for every byte we write. It leaves out failed calls.
     """
-    repeats, extra = config["repeats"], config["max_attempts"] - 1
-    chars_per_token = 3.5
+    n, firsts = len(tasks), len(tasks) * config["repeats"]
+    longest = {role: config[role]["max_output_tokens"] for role in ("test_writer", "builder")}
 
     def cost(role: str, calls: float, tokens_in: float, tokens_out: float) -> dict[str, float]:
         part = config[role]
-        usd = tokens_in * part["usd_per_million_input"] + tokens_out * part["usd_per_million_output"]
+        usd = tokens_in * part["usd_per_million_input"] + calls * tokens_out * part["usd_per_million_output"]
         return {
             "calls": round(calls), "input_tokens": round(tokens_in),
-            "output_tokens": round(tokens_out), "usd": round(usd / 1e6, 2),
+            "output_tokens": round(calls * tokens_out), "usd": round(usd / 1e6, 2),
         }  # fmt: skip
 
-    def tokens(text: str) -> float:
-        return len(text) / chars_per_token
+    def average(texts: list[str]) -> float:
+        return sum(len(text) for text in texts) / 3.5 / n
 
-    n = len(tasks)
-    test_first = sum(tokens(TEST_WRITER + test_request(t.text, "", [])) for t in tasks) / n
-    build_first = sum(tokens(BUILDER + build_request(t.text)) for t in tasks) / n
-    template = sum(tokens(to_json(t.reference)) for t in tasks) / n
-    result = {}
-    for name, suite_tries, wrong, more in (
-        ("likely", 1.5, 0.5, 2.0),
-        ("most", float(WRITER_TRIES), 1.0, float(extra)),
-    ):
+    test_first = average([TEST_WRITER + test_request(t.text, "", []) for t in tasks])
+    build_first = average([BUILDER + build_request(t.text) for t in tasks])
+    template = average([to_json(t.reference) for t in tasks])
+    tries, retries = n * 1.5, firsts * 0.5 * 2  # retries in each of the two arms
+    likely = {
+        "test_writer": cost(
+            "test_writer", tries, tries * test_first + (tries - n) * 2500,
+            config["test_writer"]["likely_output_tokens"],
+        ),
+        "builder": cost(
+            "builder", firsts + 2 * retries, (firsts + 2 * retries) * build_first + retries * (template + 750),
+            config["builder"]["likely_output_tokens"],
+        ),
+    }  # fmt: skip
 
-        def out(role: str, name: str = name) -> float:
-            return float(config[role]["likely_output_tokens" if name == "likely" else "max_output_tokens"])
-
-        # A second try also carries the previous reply and up to about 1,500 tokens of findings.
-        visible = {"likely": 1.0, "most": 2.0}[name]
-        retry_in = build_first + template * visible + 1500 * (visible - 0.5)
-        firsts, retries = n * repeats, n * repeats * wrong * more
-        writer_calls = n * suite_tries
-        result[name] = {
-            "test_writer": cost(
-                "test_writer", writer_calls, writer_calls * test_first + n * (suite_tries - 1) * 2500,
-                writer_calls * out("test_writer"),
-            ),
-            "builder": cost(
-                "builder", firsts + 2 * retries, (firsts + retries) * build_first + retries * retry_in,
-                (firsts + 2 * retries) * out("builder"),
-            ),
-        }  # fmt: skip
-    return result
+    # A second try also carries the whole previous reply and what was wrong with it.
+    test_again = longest["test_writer"] + MOST_FEEDBACK
+    build_again = longest["builder"] + MOST_FEEDBACK
+    extra = config["max_attempts"] - 1
+    test_in = build_in = 0
+    for task in tasks:
+        first = most_tokens(TEST_WRITER, test_request(task.text, "", []))
+        again = most_tokens(TEST_WRITER, test_request(task.text, " ", [])) + test_again
+        test_in += first + (WRITER_TRIES - 1) * again
+        first = most_tokens(BUILDER, build_request(task.text))
+        again = most_tokens(BUILDER, build_request(task.text, "", "")) + build_again
+        build_in += config["repeats"] * ((1 + extra) * first + extra * again)
+    most = {
+        "test_writer": cost("test_writer", n * WRITER_TRIES, test_in, longest["test_writer"]),
+        "builder": cost("builder", firsts * (1 + 2 * extra), build_in, longest["builder"]),
+    }
+    return {"likely": likely, "most": most}

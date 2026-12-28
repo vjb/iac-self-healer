@@ -20,7 +20,12 @@ def main() -> int:
     dry.add_argument("--tasks", type=int, default=10, help="use only the first N tasks")
     commands.add_parser("estimate", help="calls, tokens and dollars for the real run; makes no calls")
     real = commands.add_parser("run", help="the real experiment; COSTS MONEY")
-    real.add_argument("--max-usd", type=float, required=True, help="stop before spending more than this")
+    real.add_argument(
+        "--max-usd",
+        type=float,
+        required=True,
+        help="stop before a call that could pass this, going by listed prices",
+    )
     args = parser.parse_args()
 
     if args.command == "get-guard":

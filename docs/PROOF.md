@@ -32,7 +32,7 @@ The one skipped on Windows is the Linux network test. The same run also did the 
 
 - **That feedback helps.** The experiment has not been run.
 - **That the connection to real models works.** `healer/models.py` has been tested only with stand-in replies. The
-  spending limit is tested the same way.
+  spending limit is tested the same way. It is worked out from listed prices, so it is careful but not a guarantee.
 - **That the sandbox holds against a determined attacker.** It is not built to. One test covers `ctypes` calls into open
   libraries; raw memory access through `ctypes` is not blocked.
 - **"Never showed an improvement"** describes what is missing: this repository's history holds no saved result from the
