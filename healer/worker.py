@@ -25,6 +25,7 @@ BLOCKED = (
     "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo",
     "socket.gethostbyname", "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
     "os.fork", "os.forkpty", "os.startfile", "os.symlink", "os.link", "os.kill", "ctypes.dlopen",
+    "ctypes.dlsym", "ctypes.dlsym/handle",
 )  # fmt: skip
 CHANGES_FILES = ("os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.chmod", "os.truncate", "shutil.rmtree")
 HARMLESS = (
