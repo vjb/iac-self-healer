@@ -1,0 +1,40 @@
+task: |
+  Create an SNS topic for alerts that delivers to an SQS queue.
+  - The queue is subscribed to the topic, and receives the raw message without the SNS wrapper.
+  - A queue policy lets the SNS service send messages to that queue, and only on behalf of that topic.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Alerts:
+      Type: AWS::SNS::Topic
+    Inbox:
+      Type: AWS::SQS::Queue
+    Delivery:
+      Type: AWS::SNS::Subscription
+      Properties:
+        TopicArn: !Ref Alerts
+        Protocol: sqs
+        Endpoint: !GetAtt Inbox.Arn
+        RawMessageDelivery: true
+    InboxPolicy:
+      Type: AWS::SQS::QueuePolicy
+      Properties:
+        Queues: [!Ref Inbox]
+        PolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal: {Service: sns.amazonaws.com}
+              Action: sqs:SendMessage
+              Resource: !GetAtt Inbox.Arn
+              Condition:
+                ArnEquals: {"aws:SourceArn": !Ref Alerts}
+mutants:
+  - fault: any topic may send to the queue
+    path: [InboxPolicy, Properties, PolicyDocument, Statement, 0, Condition]
+  - fault: messages keep the SNS wrapper
+    path: [Delivery, Properties, RawMessageDelivery]
+    set: false
+  - fault: anyone may send, not only the SNS service
+    path: [InboxPolicy, Properties, PolicyDocument, Statement, 0, Principal]
+    set: "*"

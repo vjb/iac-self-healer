@@ -1,0 +1,35 @@
+task: |
+  Create an SQS queue for incoming orders, with a second queue for messages that keep failing.
+  - The orders queue hides a message for 60 seconds after it is received.
+  - After 5 failed receives, a message moves to the failure queue.
+  - The failure queue keeps messages for 14 days.
+  - Both queues use SQS-managed server-side encryption.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Failed:
+      Type: AWS::SQS::Queue
+      Properties:
+        MessageRetentionPeriod: 1209600
+        SqsManagedSseEnabled: true
+    Orders:
+      Type: AWS::SQS::Queue
+      Properties:
+        VisibilityTimeout: 60
+        SqsManagedSseEnabled: true
+        RedrivePolicy:
+          deadLetterTargetArn: !GetAtt Failed.Arn
+          maxReceiveCount: 5
+mutants:
+  - fault: messages move after 3 receives, not 5
+    path: [Orders, Properties, RedrivePolicy, maxReceiveCount]
+    set: 3
+  - fault: the failure queue keeps messages for 4 days
+    path: [Failed, Properties, MessageRetentionPeriod]
+    set: 345600
+  - fault: the visibility timeout is 30 seconds
+    path: [Orders, Properties, VisibilityTimeout]
+    set: 30
+  - fault: the failure queue is not encrypted
+    path: [Failed, Properties, SqsManagedSseEnabled]
+    set: false

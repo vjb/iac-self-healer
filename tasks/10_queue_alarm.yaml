@@ -1,0 +1,39 @@
+task: |
+  Create an SQS queue and a CloudWatch alarm that warns when its work is falling behind.
+  - The alarm watches how old the oldest message in that queue is, using the maximum over 5 minute periods.
+  - It goes off when the age is above 600 seconds for 3 periods in a row.
+  - It sends to an SNS topic when it goes off and again when it recovers.
+  - Periods with no data count as healthy.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Work:
+      Type: AWS::SQS::Queue
+    Warnings:
+      Type: AWS::SNS::Topic
+    Behind:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        Namespace: AWS/SQS
+        MetricName: ApproximateAgeOfOldestMessage
+        Dimensions:
+          - {Name: QueueName, Value: !GetAtt Work.QueueName}
+        Statistic: Maximum
+        Period: 300
+        EvaluationPeriods: 3
+        Threshold: 600
+        ComparisonOperator: GreaterThanThreshold
+        TreatMissingData: notBreaching
+        AlarmActions: [!Ref Warnings]
+        OKActions: [!Ref Warnings]
+mutants:
+  - fault: nobody is told when it recovers
+    path: [Behind, Properties, OKActions]
+  - fault: one period is enough to set it off
+    path: [Behind, Properties, EvaluationPeriods]
+    set: 1
+  - fault: it watches the number of messages instead
+    path: [Behind, Properties, MetricName]
+    set: ApproximateNumberOfMessagesVisible
+  - fault: missing data is not counted as healthy
+    path: [Behind, Properties, TreatMissingData]

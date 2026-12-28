@@ -1,0 +1,37 @@
+task: |
+  Create a DynamoDB table for user sessions.
+  - The partition key is user_id (string) and the sort key is session_id (string).
+  - Billing is on demand.
+  - Items expire using the attribute expires_at.
+  - A global secondary index finds sessions by device_id (string) and includes every attribute.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Sessions:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - {AttributeName: user_id, AttributeType: S}
+          - {AttributeName: session_id, AttributeType: S}
+          - {AttributeName: device_id, AttributeType: S}
+        KeySchema:
+          - {AttributeName: user_id, KeyType: HASH}
+          - {AttributeName: session_id, KeyType: RANGE}
+        GlobalSecondaryIndexes:
+          - IndexName: by-device
+            KeySchema:
+              - {AttributeName: device_id, KeyType: HASH}
+            Projection: {ProjectionType: ALL}
+        TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+        PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+mutants:
+  - fault: expiry is switched off
+    path: [Sessions, Properties, TimeToLiveSpecification, Enabled]
+    set: false
+  - fault: the index includes only the keys
+    path: [Sessions, Properties, GlobalSecondaryIndexes, 0, Projection, ProjectionType]
+    set: KEYS_ONLY
+  - fault: the index is keyed on user_id
+    path: [Sessions, Properties, GlobalSecondaryIndexes, 0, KeySchema, 0, AttributeName]
+    set: user_id

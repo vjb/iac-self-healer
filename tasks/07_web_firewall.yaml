@@ -1,0 +1,37 @@
+task: |
+  Create a VPC (10.30.0.0/16) and two security groups in it for a web application.
+  - The load balancer's group accepts TCP port 443 from anywhere on IPv4, and nothing else.
+  - The application's group accepts TCP port 8080 only from the load balancer's group, by group and not by address.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Network:
+      Type: AWS::EC2::VPC
+      Properties: {CidrBlock: 10.30.0.0/16}
+    BalancerGroup:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+        GroupDescription: Load balancer
+        VpcId: !Ref Network
+        SecurityGroupIngress:
+          - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+    AppGroup:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+        GroupDescription: Application
+        VpcId: !Ref Network
+        SecurityGroupIngress:
+          - IpProtocol: tcp
+            FromPort: 8080
+            ToPort: 8080
+            SourceSecurityGroupId: !GetAtt BalancerGroup.GroupId
+mutants:
+  - fault: the application accepts any address in the VPC
+    path: [AppGroup, Properties, SecurityGroupIngress, 0]
+    set: {IpProtocol: tcp, FromPort: 8080, ToPort: 8080, CidrIp: 10.30.0.0/16}
+  - fault: the load balancer accepts ports 80 to 443
+    path: [BalancerGroup, Properties, SecurityGroupIngress, 0, FromPort]
+    set: 80
+  - fault: the application's port is 80
+    path: [AppGroup, Properties, SecurityGroupIngress, 0]
+    set: {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: {"Fn::GetAtt": [BalancerGroup, GroupId]}}

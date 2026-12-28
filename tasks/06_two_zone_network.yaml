@@ -1,0 +1,70 @@
+task: |
+  Create a VPC with the address range 10.20.0.0/16.
+  - It has two public and two private subnets. Each pair is spread over two availability zones.
+  - Public subnets give new instances a public address and send internet traffic (0.0.0.0/0) to an internet gateway.
+  - Private subnets do neither.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Network:
+      Type: AWS::EC2::VPC
+      Properties: {CidrBlock: 10.20.0.0/16}
+    Gateway:
+      Type: AWS::EC2::InternetGateway
+    Attachment:
+      Type: AWS::EC2::VPCGatewayAttachment
+      Properties: {VpcId: !Ref Network, InternetGatewayId: !Ref Gateway}
+    PublicA:
+      Type: AWS::EC2::Subnet
+      Properties:
+        VpcId: !Ref Network
+        CidrBlock: 10.20.0.0/24
+        AvailabilityZone: !Select [0, !GetAZs ""]
+        MapPublicIpOnLaunch: true
+    PublicB:
+      Type: AWS::EC2::Subnet
+      Properties:
+        VpcId: !Ref Network
+        CidrBlock: 10.20.1.0/24
+        AvailabilityZone: !Select [1, !GetAZs ""]
+        MapPublicIpOnLaunch: true
+    PrivateA:
+      Type: AWS::EC2::Subnet
+      Properties:
+        VpcId: !Ref Network
+        CidrBlock: 10.20.2.0/24
+        AvailabilityZone: !Select [0, !GetAZs ""]
+        MapPublicIpOnLaunch: false
+    PrivateB:
+      Type: AWS::EC2::Subnet
+      Properties:
+        VpcId: !Ref Network
+        CidrBlock: 10.20.3.0/24
+        AvailabilityZone: !Select [1, !GetAZs ""]
+        MapPublicIpOnLaunch: false
+    PublicRoutes:
+      Type: AWS::EC2::RouteTable
+      Properties: {VpcId: !Ref Network}
+    ToInternet:
+      Type: AWS::EC2::Route
+      DependsOn: Attachment
+      Properties:
+        RouteTableId: !Ref PublicRoutes
+        DestinationCidrBlock: 0.0.0.0/0
+        GatewayId: !Ref Gateway
+    PublicARoutes:
+      Type: AWS::EC2::SubnetRouteTableAssociation
+      Properties: {SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRoutes}
+    PublicBRoutes:
+      Type: AWS::EC2::SubnetRouteTableAssociation
+      Properties: {SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRoutes}
+mutants:
+  - fault: both public subnets are in one zone
+    path: [PublicB, Properties, AvailabilityZone, "Fn::Select", 0]
+    set: 0
+  - fault: a private subnet has a route to the internet gateway
+    path: [PublicBRoutes, Properties, SubnetId, Ref]
+    set: PrivateB
+  - fault: a private subnet gives out public addresses
+    path: [PrivateA, Properties, MapPublicIpOnLaunch]
+    set: true
