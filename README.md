@@ -22,6 +22,8 @@ python -m healer dry-run --tasks 3
 The dry run uses **fake models** that replay prepared answers, some wrong on purpose. The checking tools are real. You
 will see each answer stop at the stage that caught it, then the corrected one get through.
 
+On a Windows laptop, installing took a little over two minutes and the dry run a little under two.
+
 To check a CloudFormation template of your own: `python -m healer check template.yaml`
 
 ## How it works
