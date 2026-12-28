@@ -79,8 +79,8 @@ pip install -e ".[dev]" && pytest -q
 - Model-written tests run in a separate process with no keys, a time limit, a temporary folder and blocks on network,
   files and other programs. The blocks stop ordinary code, not code built to escape: they are inside Python, and
   low-level tricks such as `ctypes` memory access can get around them. Don't run tests from someone you don't trust.
-- On Linux the network can also be removed by the system itself, where user namespaces are allowed. Windows and macOS
-  have no such option here, and macOS has no memory limit.
+- It has been tested on Windows only so far. The code for Linux, which can also ask the system to remove the network
+  completely, has not been run yet. On macOS there is no memory limit.
 
 ## More
 
