@@ -17,6 +17,21 @@ logic, not the service behind it.
 | The plan and pass mark came before any run | `docs/EXPERIMENT.md`, `healer/verdict.py` and their dates in git. No results are saved in this repository | `git log -- docs/EXPERIMENT.md healer/verdict.py` |
 | The dry run needs no keys and uses fake models | Its record and output say FAKE, it gives no verdict, and the test fails if it opens a web address | `pytest tests/test_experiment.py -k dry_run` |
 
+## Full test run
+
+Windows 10, Python 3.13, 2026-12-28, commit `4a6c87b`. Run in two parts to keep each one short. The skipped test is the
+Linux network one.
+
+```text
+$ python -m pytest -q tests/test_experiment.py tests/test_loop.py
+..............................                                           [100%]
+30 passed in 116.26s (0:01:56)
+
+$ python -m pytest -q tests/test_suite.py tests/test_sandbox.py tests/test_tools.py tests/test_template.py
+..........................................s............................  [100%]
+70 passed, 1 skipped in 274.70s (0:04:34)
+```
+
 ## Not proven
 
 - **That feedback helps.** The experiment has not been run.
