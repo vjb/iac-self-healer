@@ -11,26 +11,22 @@ logic, not the service behind it.
 | The ten known answers pass the public tools | Real cfn-lint, cfn-guard and moto | `pytest tests/test_suite.py -k reference` |
 | A missing or broken tool stops the run | Missing linter, missing guard, crashed linter, unreadable output, broken rules file | `pytest tests/test_tools.py` |
 | A failed build, a crash, a timeout or no collected tests scores zero | Stand-in tools and sandbox | `pytest tests/test_loop.py -k "score or collected"` |
-| Tests run with no keys, a time limit, a temporary folder and blocks on network, files and programs | Each is tried from inside the real sandbox. Passed on Windows on 2026-12-28 | `pytest tests/test_sandbox.py` |
-| Linux can remove the network completely | A test that the Linux job in CI is not allowed to skip. CI has not run yet, so this is not shown so far | `REQUIRE_KERNEL_NETWORK=1 pytest tests/test_sandbox.py -k kernel` on Linux |
+| Tests run with no keys, a time limit, a temporary folder and blocks on network, files and programs | Each is tried from inside the real sandbox. Passed on Linux and Windows in the run below | `pytest tests/test_sandbox.py` |
+| Linux can remove the network completely | A test that the Linux job in CI is not allowed to skip. It passed in the run below, after CI turned off Ubuntu's own restriction on the feature | `REQUIRE_KERNEL_NETWORK=1 pytest tests/test_sandbox.py -k kernel` on Linux |
 | The three ways of using the builder share the first try and differ only in feedback | Compares the exact requests sent, with a stand-in builder | `pytest tests/test_loop.py -k arms_share` |
 | The plan and pass mark came before any run | `docs/EXPERIMENT.md`, `healer/verdict.py` and their dates in git. No results are saved in this repository | `git log -- docs/EXPERIMENT.md healer/verdict.py` |
 | The dry run needs no keys and uses fake models | Its record and output say FAKE, it gives no verdict, and the test fails if it opens a web address | `pytest tests/test_experiment.py -k dry_run` |
 
 ## Full test run
 
-Windows 10, Python 3.13, 2026-12-28, commit `4a6c87b`. Run in two parts to keep each one short. The skipped test is the
-Linux network one.
+[GitHub run 52317588546](https://github.com/vjb/iac-self-healer/actions/runs/52317588546), 2026-12-28, commit `6ffd7e4`, Python 3.13. Last line of the tests on each system:
 
 ```text
-$ python -m pytest -q tests/test_experiment.py tests/test_loop.py
-..............................                                           [100%]
-30 passed in 116.26s (0:01:56)
-
-$ python -m pytest -q tests/test_suite.py tests/test_sandbox.py tests/test_tools.py tests/test_template.py
-..........................................s............................  [100%]
-70 passed, 1 skipped in 274.70s (0:04:34)
+ubuntu-24.04   109 passed in 227.13s (0:03:47)
+windows-2025   108 passed, 1 skipped in 289.76s (0:04:49)
 ```
+
+The one skipped on Windows is the Linux network test. The same run also did the full dry run with fake models.
 
 ## Not proven
 
