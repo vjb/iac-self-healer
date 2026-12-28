@@ -37,6 +37,12 @@ assert os.environ["AWS_SECRET_ACCESS_KEY"] == "testing"
     assert outcome(run(body)) == ("passed", "")
 
 
+if os.name == "nt":
+    LOW_LEVEL_LIBRARY_CALL = "import _ctypes; _ctypes.LoadLibrary('kernel32')"
+else:
+    LOW_LEVEL_LIBRARY_CALL = "import ctypes, _ctypes; _ctypes.dlsym(ctypes.pythonapi._handle, 'getpid')"
+
+
 @pytest.mark.parametrize(
     "attempt",
     [
@@ -48,6 +54,7 @@ assert os.environ["AWS_SECRET_ACCESS_KEY"] == "testing"
         "open(OUTSIDE, 'a')",
         "import os; os.remove(OUTSIDE)",
         "import ctypes; ctypes.pythonapi.Py_IsInitialized()",  # a library that is already open
+        LOW_LEVEL_LIBRARY_CALL,
         "import ctypes, os; ctypes.CDLL('kernel32' if os.name == 'nt' else None)",
     ],
 )

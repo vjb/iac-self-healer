@@ -215,7 +215,10 @@ def main() -> None:
     kernel_network = drop_network()
     sys.path[:0] = job["packages"]
 
-    # Load the trusted libraries before the lock, because some of them need what it blocks.
+    # Load the trusted libraries before the lock, because some of them need what it blocks. ctypes is here
+    # because on Linux it opens a library as it loads, and hides the error if that is refused.
+    import ctypes  # noqa: F401
+
     import boto3  # noqa: F401
     import moto.cloudformation.models  # noqa: F401
     import pytest  # noqa: F401
