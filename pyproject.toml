@@ -1,0 +1,55 @@
+[project]
+name = "iac-self-healer"
+version = "1.0.0"
+description = "A benchmark and repair loop for AI-written CloudFormation templates"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "boto3==1.42.83",
+    "cfn-lint==1.41.0",
+    "moto[cloudformation]==5.1.22",
+    "pytest==9.0.2",
+    "PyYAML==6.0.3",
+]
+
+[project.optional-dependencies]
+dev = ["mypy==1.19.1", "ruff==0.14.10", "types-PyYAML==6.0.12.20261226"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["healer"]
+
+[tool.ruff]
+line-length = 115
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S603"]  # starting the checking tools is the point
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+"samples/*" = ["S101"]
+"healer/get_guard.py" = ["S101", "S310"]
+"healer/score.py" = ["S101"]
+"healer/template.py" = ["S101", "S506"]
+
+[tool.mypy]
+strict = true
+platform = "linux"
+files = ["healer"]
+
+[[tool.mypy.overrides]]
+module = "healer.worker"  # most of it handles pytest's and moto's untyped objects
+disallow_untyped_defs = false
+disallow_untyped_calls = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*", "moto.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
