@@ -14,6 +14,7 @@ It scores AI-written CloudFormation templates and tests whether sending errors b
 | `healer/loop.py`, `healer/experiment.py`, `healer/verdict.py` | The three arms, the run and the pass mark |
 | `healer/fake.py`, `samples/` | FAKE models and hand-written tests for the dry run |
 | `tasks/`, `rules/` | Ten tasks with answers and faults; the house rules |
+| `.claude/skills/add-benchmark-task/SKILL.md` | Procedure for adding a self-proving benchmark task and hidden test suite |
 
 ## Commands
 
@@ -39,6 +40,4 @@ It scores AI-written CloudFormation templates and tests whether sending errors b
 
 ## Adding a task
 
-Copy a file in `tasks/`. Give the task in words, a correct template, and at least three faults, each breaking one stated
-requirement. Add hand-written tests with the same name in `samples/hidden_tests/`. `pytest tests/test_suite.py` checks
-that the answer passes the public checks and the tests catch every fault.
+Copy a file in `tasks/` following [`.claude/skills/add-benchmark-task/SKILL.md`](.claude/skills/add-benchmark-task/SKILL.md). Give the task in words, a correct template, and at least three faults, each breaking one stated requirement. Add hand-written tests with the same name in `samples/hidden_tests/`. `pytest tests/test_suite.py` checks that the answer passes the public checks and the tests catch every fault.
