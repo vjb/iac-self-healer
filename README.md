@@ -1,96 +1,92 @@
-# Automated Serverless Infrastructure Engine
+# iac-self-healer
 
-This repository provides a static evaluation pipeline for optimizing generated Infrastructure as Code (IaC) templates. The system integrates the DSPy MIPROv2 framework to compute optimized prompt parameters, enabling the generation of AWS Serverless Application Model (SAM) architectures that comply with AWS Well-Architected Framework guidelines.
+A small benchmark that asks: when AI writes AWS infrastructure code and gets it wrong, does showing it the errors help?
 
-## Architecture Workflow
+**There is no measured result yet.** The benchmark is built and its checks work, but it has not been run with real
+models. Earlier versions of this project tried to improve prompts automatically and never showed an improvement.
+
+## Try it
+
+You need Python 3.12 or later. No keys, no AWS account and no payment.
+
+```bash
+git clone https://github.com/vjb/iac-self-healer
+cd iac-self-healer
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .
+python -m healer get-guard       # downloads AWS's cfn-guard into .tools/
+python -m healer dry-run --tasks 3
+```
+
+The dry run uses **fake models** that replay prepared answers, some wrong on purpose. The checking tools are real. You
+will see each answer stop at the stage that caught it, then the corrected one get through.
+
+To check a CloudFormation template of your own: `python -m healer check template.yaml`
+
+## How it works
+
+One model reads a task, such as "a queue that sets failing messages aside after five tries", and writes hidden tests for
+it. A different model, the builder, writes the CloudFormation template. The builder never sees the tests.
 
 ```mermaid
-graph TD
-    Z["AWS aws-samples Repository"] -->|Extract Validation Defaults| A
-    A["MIPROv2 Bayesian Optimizer - GPT-4o-Mini"] -->|"K-Means Semantic Routing [K=4]"| B[(ChromaDB Vector Store)]
-    B -->|"Query nearest dynamic centroid [n=2]"| C{"Concurrent Tier-2 Array - Llama 3, Haiku, GPT-4o-Mini"}
-    
-    C -->|Generates SAM YAML into RAM Disk| D["yaml.safe_load Parser"]
-    D -->|Phase 1.5 Native| SAM["sam validate --lint"]
-    SAM -->|Phase 2 Static| E["cfn-lint Syntax Verification"]
-    E -->|Phase 3 Policy| F["cfn-guard Compliance Verification"]
-    F -->|Satisfies Strict Policy Constraints| G{"Semantic Equivalence Judge"}
-    G -->|YES - Perfect Match| H["Score 1.20 - Full Pipeline Verification"]
-    
-    %% Feedback Loops
-    D -->|Syntax Exception| J["Math Penalty and Vector Optimization"]
-    SAM -->|Macro Violation Trace| J
-    E -->|Top 3 Violations Array| J
-    F -->|Raw AST Trace| J
-    G -->|NO - Technical Delta| J
-    
-    J -->|Retry Attempt Loop| C
-    J -->|Exhausted| K["Record Compiler Failure Log"]
-    K -->|Record Compilation Errors| B
+flowchart LR
+    Task["Task in plain words"] --> Writer["Test writer<br/>(model A)"]
+    Task --> Builder["Builder<br/>(model B)"]
+
+    subgraph wall["Behind the wall: the builder never sees this"]
+        Writer --> Proving["Tests must prove themselves:<br/>fail on empty, pass on a right answer,<br/>catch planted faults"]
+        Proving --> Hidden["Hidden tests<br/>in a sandbox"]
+    end
+
+    Builder -->|template| Lint["cfn-lint"]
+    Lint --> Guard["cfn-guard<br/>house rules"]
+    Guard --> Deploy["Simulated deployment<br/>(moto)"]
+    Deploy --> Hidden
+    Hidden -->|all pass| Solved["Solved"]
+
+    Lint & Guard & Deploy -->|"error text"| Feedback["Feedback<br/>up to 3 more tries"]
+    Hidden -->|"only: something<br/>is missing"| Feedback
+    Feedback --> Builder
 ```
 
-## Core Evaluation Components
+Errors from the public tools go back to the builder in full, because they describe only its own template. A hidden test
+failure becomes one fixed sentence that says something is missing, but not what, or how many tests failed.
 
-1. **Pre-emptive Data Ingestion:** The system parses `d1uauaxba7bl26.cloudfront.net` during initialization to download documented AWS CloudFormation schema parameters into a local ChromaDB instance.
-2. **Cost-Optimized Model Selection:** Prompt instruction synthesis utilizes `gpt-4o-mini` natively as the primary optimizer engine. To execute mathematically sound generalization without destroying budgets, the mathematical bounds execute natively as a Concurrent Array over strict tier-2 hardware (`llama-3.3-70b-instruct`, `claude-3-haiku`, `gpt-4o-mini`). This enforces true zero-shot structural generalization natively by mapping true simultaneous logic responses across disparate reasoning engines instead of stochastic randomization.
-3. **Semantic Mathematical Routing (Dual-Path Hierarchical RAG):** Native execution boundaries severely restrict ChromaDB context bloat. Background K-Means cluster recalculation continuously processes all vectors to map an optimal hierarchical structure across two Primary Clusters (0: Ground Truth Documentation, 1: Hallucination Oracle Errors) and dynamically derived Sub-Clusters. Instead of executing brute-force global queries that cause context starvation, the `data_loader` mathematically calculates the exact nearest Sub-Cluster within *each* Primary Cluster independently. It then executes a dual-path query: retrieving exactly 2 optimal AWS SAM documentation bounds (positive reinforcement) and exactly 1 relevant historical compiler failure (negative reinforcement). This enforces a mathematically perfect 2:1 ratio, grounding the language models without blowing out context payload limits.
-4. **Continuous Scoring Functions (`math.exp`):** The optimization gradients scale linearly against partial code outputs. A template passing 15 of 20 validation checks calculates a mathematically higher score multiplier than a template with complete structural failure, bypassing discrete boolean logic gates. The pipeline computes the evaluation vector using exponential parameter decay:
+The hidden tests are written by a model too, so they are not trusted until they fail on an empty template, pass on a
+known correct one and catch every deliberate fault. If a checking tool is missing, the run stops; nothing is skipped.
 
-   ```math
-   \text{Total Score} = \max(0, [Y + 0.20e^{-0.5 M} + 0.30e^{-0.5 L} + 0.30e^{-0.5 G} + 0.20 S] - 0.10 A)
-   ```
+The experiment compares three ways of using the same builder: one try, asking again without explanation, and the full
+loop. [The plan](docs/EXPERIMENT.md), with its pass mark, was written before any run.
 
-   The theoretical maximum static score is `1.20`. `Y \in \{0, 0.20\}` tracks base structural execution (`yaml.safe_load`), `M` represents explicit `sam validate` macro violations, `L` represents the total count of `cfn-lint` syntax errors, `G` represents `cfn-guard` compliance violations, `S \in \{0, 1\}` maps the semantic judge delta, and `A \in \{0, 1, 2\}` tracks recursive generation attempt penalties.
-5. **Semantic Verification:** To achieve maximum execution parameters, the script utilizes `gpt-4o` to physically compare output semantic alignments against input specifications, validating structures beyond basic `cfn-lint` syntax.
-6. **Zero-Shot True Discovery:** Official `aws-samples` architectures often rely on legacy syntax or flawed structural mappings. The optimizer mechanically purges external static seeding from its initial training memory. It executes a pure zero-shot continuous search of the architectural vector space, mathematically engineering flawless physical constraints without inheriting historically poisoned template layouts.
-7. **RAM Disk Target Generation:** The codebase performs temporary verification workloads into a volatile system RAM drive (e.g., `R:\`) to bypass physical SSD input/output latency associated with the execution of the `cfn-lint` and `cfn-guard` binaries.
+## What's real and what's simulated
 
-## Step 0: Environment Configuration
+cfn-lint, cfn-guard and the scoring are real. AWS is simulated by moto, which runs in memory; nothing is ever deployed.
+The dry run's models are fake, and its hidden tests were written by hand.
 
-Before running any script logic, configure the required system constraints. Copy the provided `.env.example` file to create your `.env` configuration file and populate all listed variables.
+## Tests
 
 ```bash
-cp .env.example .env
+pip install -e ".[dev]" && pytest -q
 ```
 
-Review the `.env` structure:
-* `OPENAI_API_KEY`: API authentication key.
-* `OPENROUTER_API_KEY`: API authentication key utilized for OpenRouter requests.
+## Limits
 
-## Installation
+- The connection to real models has been tested only with stand-in replies.
+- Ten tasks can reveal only a large difference between the methods.
+- moto skips some AWS features, so a solved template could still fail on real AWS.
+- Lambda code inside a template is never run, only its settings are checked.
+- Model-written tests run in a separate process with no keys, a time limit, a temporary folder and blocks on network,
+  files and other programs. The blocks are inside Python and would not hold against code built to escape. Linux can also
+  remove the network completely; Windows and macOS can't, and macOS has no memory limit.
 
-```bash
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-```
+## More
 
-To function correctly, the host system must map system aliases pointing to the evaluation binaries:
-* Execute `pip install cfn-lint` inside the virtual environment for linting logic.
-* Download the `cfn-guard` executable directly and attach it within `./venv/Scripts/cfn-guard.exe`.
+[Evidence](docs/PROOF.md) · [The experiment](docs/EXPERIMENT.md) · [Lessons](LESSONS.md) ·
+[Working on the code](AGENTS.md)
 
-## Execution Commands
+## Credits and licence
 
-Initialize the vector database locally (Requires Internet Connection):
-
-```bash
-venv\Scripts\python.exe scripts/ingest_sam_docs.py
-```
-
-Begin parameter alignment with standard optimization thresholds:
-
-```bash
-venv\Scripts\python.exe scripts/optimize.py --auto medium
-```
-
-If previous evaluation data exists securely on disk, initialize the recovery state by specifying the resume flag:
-
-```bash
-venv\Scripts\python.exe scripts/optimize.py --auto medium --resume
-```
-
-## Known Limitations & Future Work
-
-1. **Local Deployment Emulation:** The system currently relies on static CLI analysis (`cfn-lint` and `cfn-guard`) to mathematically seal syntax bounds. Production integration requires an active event-driven deployment trace loop (e.g., dynamically triggering `sam deploy` against ephemeral AWS stack executions) to verify physical IAM role policies against live Cloud configurations.
-2. **Security Protocol Generalization:** The `cfn-guard` policies exclusively check JSON syntax structures by mapping them to local logic files. A language model implicitly trained against the pipeline architecture could format schema implementations to bypass string pattern matching algorithms, leaving the underlying architecture explicitly vulnerable to zero-day logic exploits.
-3. **Windows Operating System Dependency:** The virtual environment binary routing (`cfn-guard.exe`) relies on standard Windows NT file path formats. A Linux machine requires structural path rewriting inside `evaluators.py`.
+Built on [cfn-lint](https://github.com/aws-cloudformation/cfn-lint),
+[cfn-guard](https://github.com/aws-cloudformation/cloudformation-guard),
+[moto](https://github.com/getmoto/moto) and [pytest](https://pytest.org). MIT licence, see [LICENSE](LICENSE).
