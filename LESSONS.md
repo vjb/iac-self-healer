@@ -21,3 +21,9 @@ but its history holds no saved result comparing it with simply asking again. The
 `Action: "s3:Get*"` got through cfn-guard. AWS lets a policy have a single statement without a list, and the rule only looked
 inside lists. Trying each rule on bad templates found it. Templates are now
 [put into one shape first](healer/tools.py), with [a test for that case](tests/test_tools.py).
+
+**5. Blocked for the wrong reason.** A sandbox test passed on Windows and failed in the
+[first Linux run](https://github.com/vjb/iac-self-healer/actions/runs/52240416042). On Linux, Python's `ctypes` opens a
+library as it loads. The sandbox refused, `ctypes` hid the refusal, and the test met a missing object instead of the
+block it was checking. It showed up only because the test asks for the sandbox's own message, not just any failure. The
+sandbox now [loads `ctypes` before it locks](healer/worker.py), so both systems are refused in the same way.

@@ -64,16 +64,19 @@ def problems(code: str, task: Task, run_job: RunJob = sandbox.run_job) -> tuple[
 
 
 def write_suite(
-    task: Task, writer: Model, run_job: RunJob = sandbox.run_job
-) -> tuple[Suite | None, list[dict[str, Any]]]:
-    """Ask for tests until they hold up. Returns None after WRITER_TRIES, plus a private history."""
-    history: list[dict[str, Any]] = []
+    task: Task, writer: Model, note: Callable[[dict[str, Any]], None], run_job: RunJob = sandbox.run_job
+) -> Suite | None:
+    """Ask for tests until they hold up, or return None after WRITER_TRIES.
+
+    `note` gets each draft as it arrives and then what was wrong with it, for the private record.
+    """
     code, found = "", []  # type: str, list[str]
-    for _ in range(WRITER_TRIES):
+    for number in range(1, WRITER_TRIES + 1):
         reply = writer.ask(TEST_WRITER, test_request(task.text, code, found))
         code = extract(reply)
+        note({"task": task.id, "try": number, "draft": code})
         found, names = problems(code, task, run_job)
-        history.append({"code": code, "problems": found})
+        note({"task": task.id, "try": number, "problems": found})
         if not found:
-            return Suite(task.id, code, names), history
-    return None, history
+            return Suite(task.id, code, names)
+    return None
