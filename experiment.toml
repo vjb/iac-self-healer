@@ -1,4 +1,4 @@
-# Settings for the real run described in docs/EXPERIMENT.md. Nothing here has been run yet.
+# Settings for the experiment in docs/EXPERIMENT.md. It has not been run.
 # Prices are OpenRouter's list prices in US dollars per million tokens, read on 2026-12-27.
 # Check them again before a run: the spending limit is worked out from them.
 

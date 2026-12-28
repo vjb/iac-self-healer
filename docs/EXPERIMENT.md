@@ -1,7 +1,7 @@
 # The experiment
 
-Written on 2026-12-27, before any real model was called. **It has not been run.** If anything here changes before the
-run, the change goes in its own commit first. Nothing here changes after it.
+Written on 2026-12-27, before any real model was called. **It has not been run.** Anyone who runs it should commit any
+change to this plan first, and change nothing here afterwards.
 
 ## Question
 
@@ -31,7 +31,8 @@ The models, limits and prices are in `experiment.toml`.
 The measure is the share of answers solved, averaged over tasks. The loop **passes** if both are true:
 
 - it solves at least 15 percentage points more than plain retry;
-- an exact one-sided sign-flip test over the tasks gives p of 0.05 or less.
+- an exact one-sided sign-flip test over the tasks gives p of 0.05 or less. This asks how often a lead at least this big
+  would appear by luck if the two arms were equally good; 0.05 means one time in twenty.
 
 If either is false, the result is **not shown**. The result is **inconclusive**, whatever the numbers, if:
 

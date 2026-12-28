@@ -14,11 +14,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="healer")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("get-guard", help="download cfn-guard into .tools/")
-    check = commands.add_parser("check", help="check one template with the real tools, without hidden tests")
+    check = commands.add_parser("check", help="check your own template file with the real tools")
     check.add_argument("file", type=Path)
     dry = commands.add_parser("dry-run", help="run the whole loop with FAKE models and the real checks; free")
     dry.add_argument("--tasks", type=int, default=10, help="use only the first N tasks")
-    commands.add_parser("estimate", help="calls, tokens and dollars for the real run; makes no calls")
+    commands.add_parser("estimate", help="calls, tokens and dollars for a real run; makes no calls")
     real = commands.add_parser("run", help="the real experiment; COSTS MONEY")
     real.add_argument(
         "--max-usd",
@@ -35,9 +35,14 @@ def main() -> int:
     out = experiment.ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
     try:
         if args.command == "check":
+            try:
+                template = args.file.read_text(encoding="utf-8")
+            except OSError as error:
+                print(f"Can't read {args.file}: {error.strerror}", file=sys.stderr)
+                return 2
             tools = Tools()
             tools.check_installed()
-            _, failed = check_public(args.file.read_text(encoding="utf-8"), tools)
+            _, failed = check_public(template, tools)
             if failed:
                 print(f"Stopped at: {failed.stage}", *failed.public_findings, sep="\n")
                 return 1
