@@ -4,7 +4,8 @@ import pytest
 from conftest import TASKS
 
 from healer import experiment
-from healer.models import Budget, BudgetExceeded, ChatModel
+from healer.fake import FakeTestWriter
+from healer.models import Budget, BudgetExceeded, ChatModel, ModelError
 from healer.verdict import judge, sign_flip_p
 
 
@@ -63,6 +64,49 @@ def test_spending_stops_before_the_limit():
 def test_calls_are_limited():
     with pytest.raises(BudgetExceeded):
         model(Budget(100, 0), []).ask("", "")
+
+
+def test_the_price_the_service_states_wins_if_higher():
+    budget = Budget(1, 10)
+    model(budget, [{**ANSWER, "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.5}}]).ask("", "")
+    assert budget.spent_usd == 0.5
+
+
+def test_a_lost_connection_is_charged_in_full_and_ends_the_run():
+    budget = Budget(1, 10)
+    chat = model(budget, [])
+
+    def lost(body):
+        raise TimeoutError
+
+    chat._post = lost
+    with pytest.raises(ModelError):
+        chat.ask("", "")
+    assert budget.spent_usd == pytest.approx(1000 / 1e6)
+
+
+@pytest.mark.parametrize(("limit", "key"), [(5.91, "k"), (0, "k"), (float("nan"), "k"), (5, "")])
+def test_a_real_run_needs_a_key_and_a_limit_under_the_ceiling(monkeypatch, limit, key):
+    monkeypatch.setenv("OPENROUTER_API_KEY", key)
+    with pytest.raises(ValueError):
+        experiment.real_budget(experiment.settings(), limit)
+
+
+def test_reaching_the_limit_keeps_the_record_and_gives_no_result(tmp_path):
+    """The real run path with stand-in replies: enough calls for the hidden tests and one template."""
+    task = TASKS[1]
+    tests = FakeTestWriter(TASKS).ask("", task.text)
+    template = json.dumps({"Resources": {"Q": {"Type": "AWS::SQS::Queue"}}})
+    budget = Budget(max_usd=5.0, max_calls=2)
+    replies = [{**ANSWER, "choices": [{"message": {"content": text}}]} for text in (tests, template)]
+    chat = model(budget, replies)
+    out = tmp_path / "run"
+    summary = experiment.run([task], chat, chat, fake=False, repeats=1, max_attempts=4, out=out, budget=budget)
+    assert summary["verdict"].startswith("INCOMPLETE")
+    assert (summary["calls"], summary["spent_usd"]) == (2, 0.0001)
+    calls = [json.loads(line) for line in (out / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [(call["role"], call["reply"]) for call in calls] == [("test_writer", tests), ("builder", template)]
+    assert json.loads((out / "summary.json").read_text(encoding="utf-8")) == summary
 
 
 def test_the_two_models_must_differ(tmp_path):

@@ -5,7 +5,6 @@ from datetime import datetime
 from pathlib import Path
 
 from healer import experiment, get_guard, tasks
-from healer.models import Budget
 from healer.sandbox import SandboxError
 from healer.score import check_public
 from healer.tools import ToolError, Tools
@@ -47,15 +46,15 @@ def main() -> int:
             print("FAKE MODELS: replies are prepared text. The checks are real.\n", flush=True)
             summary = experiment.dry_run(everything[: args.tasks], out)
         else:
-            budget = Budget(args.max_usd, config["max_calls"])
+            budget = experiment.real_budget(config, args.max_usd)
             writer, builder = experiment.real_models(config, budget)
             summary = experiment.run(
                 everything, writer, builder, fake=False,
-                repeats=config["repeats"], max_attempts=config["max_attempts"], out=out,
+                repeats=config["repeats"], max_attempts=config["max_attempts"], out=out, budget=budget,
             )  # fmt: skip
             print(f"Spent ${budget.spent_usd:.2f} in {budget.calls} calls.")
-    except (ToolError, SandboxError) as error:
-        print(f"Cannot score anything: {error}", file=sys.stderr)
+    except (ToolError, SandboxError, ValueError) as error:
+        print(f"Stopped: {error}", file=sys.stderr)
         return 2
     print(f"\nVerdict: {summary['verdict']}\nRaw record: {out}")
     return 0

@@ -15,6 +15,10 @@ class Model(Protocol):
     def ask(self, system: str, user: str) -> str: ...
 
 
+class ModelError(Exception):
+    """The service failed or sent something unusable. The run ends and keeps what it has."""
+
+
 class BudgetExceeded(Exception):
     """The next call could pass the spending limit, so it was not made."""
 
@@ -65,16 +69,27 @@ class ChatModel:
                 answer = self._post(body)
                 break
             except urllib.error.HTTPError as error:
+                if error.code == 408 or error.code >= 500:
+                    self._charge(worst, None, None)  # It may have been billed, so count it as if it was.
                 if wait is None or error.code not in (408, 429, 500, 502, 503, 529):
-                    raise
+                    raise ModelError(f"{self.name} answered with HTTP {error.code}") from None
                 time.sleep(wait)
+            except (OSError, ValueError) as error:  # no connection, too slow, or not JSON
+                self._charge(worst, None, None)
+                raise ModelError(f"{self.name}: {type(error).__name__}") from None
         used = answer.get("usage") or {}
         tokens_in = used.get("prompt_tokens", worst_in)
         tokens_out = used.get("completion_tokens", self.max_output_tokens)
-        cost = self.price(tokens_in, tokens_out)
-        self.budget.spent_usd += cost
-        self.usage.append({"input_tokens": tokens_in, "output_tokens": tokens_out, "usd": cost})
-        return answer["choices"][0]["message"].get("content") or ""
+        # OpenRouter also states what it charged. Believe whichever is higher.
+        self._charge(max(self.price(tokens_in, tokens_out), used.get("cost") or 0.0), tokens_in, tokens_out)
+        try:
+            return answer["choices"][0]["message"].get("content") or ""
+        except (KeyError, IndexError, TypeError):
+            raise ModelError(f"{self.name} sent no reply: {str(answer.get('error'))[:200]}") from None
+
+    def _charge(self, usd: float, tokens_in: int | None, tokens_out: int | None) -> None:
+        self.budget.spent_usd += usd
+        self.usage.append({"input_tokens": tokens_in, "output_tokens": tokens_out, "usd": usd})
 
     def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         request = urllib.request.Request(  # noqa: S310 - the address comes from our own settings file

@@ -59,5 +59,7 @@ holds these rules as code.
 | Likely | 15 calls, 80,000 tokens | 90 calls, 236,000 tokens | $0.86 |
 | Every try used, every answer as long as allowed | 30 calls, 425,000 tokens | 210 calls, 2.0 million tokens | $5.32 |
 
-The likely row is a guess about how often models fail and how long they answer. The run stops before it could pass
-the limit given with `--max-usd`.
+The likely row is a guess about how often models fail and how long they answer. The run
+stops before any call that could pass the limit given with `--max-usd`, and refuses a limit above the $5.90 ceiling in
+`experiment.toml`. Failed calls that might have been billed count at their highest price. A run that stops early keeps
+its raw record but gives no result. Every request and reply is saved as it arrives, in `runs/`.
