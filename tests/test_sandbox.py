@@ -47,6 +47,7 @@ assert os.environ["AWS_SECRET_ACCESS_KEY"] == "testing"
         "open(OUTSIDE).read()",
         "open(OUTSIDE, 'a')",
         "import os; os.remove(OUTSIDE)",
+        "import ctypes; ctypes.pythonapi.Py_IsInitialized()",  # a library that is already open
         "import ctypes, os; ctypes.CDLL('kernel32' if os.name == 'nt' else None)",
     ],
 )
