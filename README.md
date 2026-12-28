@@ -77,8 +77,10 @@ pip install -e ".[dev]" && pytest -q
 - moto skips some AWS features and accepts many mistakes that AWS refuses, so a solved template could still fail there.
 - Lambda code inside a template is never run, only its settings are checked.
 - Model-written tests run in a separate process with no keys, a time limit, a temporary folder and blocks on network,
-  files and other programs. The blocks are inside Python and would not hold against code built to escape. Linux can also
-  remove the network completely; Windows and macOS can't, and macOS has no memory limit.
+  files and other programs. The blocks stop ordinary code, not code built to escape: they are inside Python, and
+  low-level tricks such as `ctypes` memory access can get around them. Don't run tests from someone you don't trust.
+- On Linux the network can also be removed by the system itself, where user namespaces are allowed. Windows and macOS
+  have no such option here, and macOS has no memory limit.
 
 ## More
 

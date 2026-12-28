@@ -11,8 +11,8 @@ logic, not the service behind it.
 | The ten known answers pass the public tools | Real cfn-lint, cfn-guard and moto | `pytest tests/test_suite.py -k reference` |
 | A missing or broken tool stops the run | Missing linter, missing guard, crashed linter, unreadable output, broken rules file | `pytest tests/test_tools.py` |
 | A failed build, a crash, a timeout or no collected tests scores zero | Stand-in tools and sandbox | `pytest tests/test_loop.py -k "score or collected"` |
-| Tests run with no keys, a time limit, a temporary folder and blocks on network, files and programs | Each is tried from inside the real sandbox, on Linux and Windows | `pytest tests/test_sandbox.py` |
-| Linux can remove the network completely | A test that the Linux build is not allowed to skip | The Linux job in [CI](https://github.com/vjb/iac-self-healer/actions/workflows/ci.yml) |
+| Tests run with no keys, a time limit, a temporary folder and blocks on network, files and programs | Each is tried from inside the real sandbox. Passed on Windows on 2026-12-28 | `pytest tests/test_sandbox.py` |
+| Linux can remove the network completely | A test that the Linux job in CI is not allowed to skip. CI has not run yet, so this is not shown so far | `REQUIRE_KERNEL_NETWORK=1 pytest tests/test_sandbox.py -k kernel` on Linux |
 | The three ways of using the builder share the first try and differ only in feedback | Compares the exact requests sent, with a stand-in builder | `pytest tests/test_loop.py -k arms_share` |
 | The plan and pass mark came before any run | `docs/EXPERIMENT.md`, `healer/verdict.py` and their dates in git. No results are saved in this repository | `git log -- docs/EXPERIMENT.md healer/verdict.py` |
 | The dry run needs no keys and uses fake models | Its record and output say FAKE, it gives no verdict, and the test fails if it opens a web address | `pytest tests/test_experiment.py -k dry_run` |
@@ -22,6 +22,7 @@ logic, not the service behind it.
 - **That feedback helps.** The experiment has not been run.
 - **That the connection to real models works.** `healer/models.py` has been tested only with stand-in replies. The
   spending limit is tested the same way.
-- **That the sandbox holds against a determined attacker.** It is not built to.
+- **That the sandbox holds against a determined attacker.** It is not built to. One test covers `ctypes` calls into open
+  libraries; raw memory access through `ctypes` is not blocked.
 - **"Never showed an improvement"** describes what is missing: this repository's history holds no saved result from the
   older versions, better or worse.
