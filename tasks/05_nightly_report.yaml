@@ -1,0 +1,66 @@
+task: |
+  Run a Python 3.13 Lambda function every night at 02:00 UTC.
+  - An EventBridge rule, switched on, starts the function on that schedule.
+  - EventBridge has permission to invoke the function, limited to that rule.
+  - The function may run for up to 2 minutes.
+  - Failed events go to an SQS queue, and the function's role allows sending to that queue only.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Failures:
+      Type: AWS::SQS::Queue
+    ReportRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal: {Service: lambda.amazonaws.com}
+              Action: sts:AssumeRole
+        Policies:
+          - PolicyName: send-failures
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: sqs:SendMessage
+                  Resource: !GetAtt Failures.Arn
+    Report:
+      Type: AWS::Lambda::Function
+      Properties:
+        Runtime: python3.13
+        Handler: index.handler
+        Role: !GetAtt ReportRole.Arn
+        Timeout: 120
+        DeadLetterConfig: {TargetArn: !GetAtt Failures.Arn}
+        Code:
+          ZipFile: |
+            def handler(event, context):
+                return "report"
+    Nightly:
+      Type: AWS::Events::Rule
+      Properties:
+        ScheduleExpression: cron(0 2 * * ? *)
+        State: ENABLED
+        Targets:
+          - Id: report
+            Arn: !GetAtt Report.Arn
+    AllowNightly:
+      Type: AWS::Lambda::Permission
+      Properties:
+        FunctionName: !Ref Report
+        Action: lambda:InvokeFunction
+        Principal: events.amazonaws.com
+        SourceArn: !GetAtt Nightly.Arn
+mutants:
+  - fault: the schedule is 02:00 on weekdays only
+    path: [Nightly, Properties, ScheduleExpression]
+    set: cron(0 2 ? * MON-FRI *)
+  - fault: any rule may invoke the function
+    path: [AllowNightly, Properties, SourceArn]
+  - fault: the timeout is the 3 second default
+    path: [Report, Properties, Timeout]
+  - fault: the role may send to every queue
+    path: [ReportRole, Properties, Policies, 0, PolicyDocument, Statement, 0, Resource]
+    set: "*"

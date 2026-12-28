@@ -1,0 +1,46 @@
+task: |
+  Create a private S3 bucket and an IAM role that lets Lambda functions read from it.
+  - Only the Lambda service may assume the role.
+  - The role may list that bucket (s3:ListBucket on the bucket) and read its objects (s3:GetObject on the objects).
+  - The role allows nothing else.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Data:
+      Type: AWS::S3::Bucket
+      Properties:
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+    Reader:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal: {Service: lambda.amazonaws.com}
+              Action: sts:AssumeRole
+        Policies:
+          - PolicyName: read-data
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: s3:ListBucket
+                  Resource: !GetAtt Data.Arn
+                - Effect: Allow
+                  Action: s3:GetObject
+                  Resource: !Sub "${Data.Arn}/*"
+mutants:
+  - fault: the role may also write objects
+    path: [Reader, Properties, Policies, 0, PolicyDocument, Statement, 1, Action]
+    set: ["s3:GetObject", "s3:PutObject"]
+  - fault: the role may read objects in every bucket
+    path: [Reader, Properties, Policies, 0, PolicyDocument, Statement, 1, Resource]
+    set: "*"
+  - fault: EC2 may assume the role as well
+    path: [Reader, Properties, AssumeRolePolicyDocument, Statement, 0, Principal, Service]
+    set: [lambda.amazonaws.com, ec2.amazonaws.com]

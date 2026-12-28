@@ -1,0 +1,30 @@
+# House rules checked by cfn-guard. The same rules, in words, are in every builder prompt (healer/prompts.py).
+
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule S3_BLOCK_PUBLIC_ACCESS when %buckets !empty {
+    %buckets.Properties.PublicAccessBlockConfiguration {
+        BlockPublicAcls == true
+        BlockPublicPolicy == true
+        IgnorePublicAcls == true
+        RestrictPublicBuckets == true
+    }
+}
+
+let tables = Resources.*[ Type == 'AWS::DynamoDB::Table' ]
+rule DYNAMODB_POINT_IN_TIME_RECOVERY when %tables !empty {
+    %tables.Properties.PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled == true
+}
+
+let functions = Resources.*[ Type == 'AWS::Lambda::Function' ]
+rule LAMBDA_DEAD_LETTER_TARGET when %functions !empty {
+    %functions.Properties.DeadLetterConfig.TargetArn exists
+}
+
+let role_policies = Resources.*[ Type == 'AWS::IAM::Role' ].Properties.Policies[*].PolicyDocument
+let other_policies = Resources.*[ Type IN ['AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'] ].Properties.PolicyDocument
+rule IAM_NO_WILDCARD_ACTION_IN_ROLE when %role_policies !empty {
+    %role_policies.Statement[ Effect == 'Allow' ].Action[*] != /\*/
+}
+rule IAM_NO_WILDCARD_ACTION_IN_POLICY when %other_policies !empty {
+    %other_policies.Statement[ Effect == 'Allow' ].Action[*] != /\*/
+}

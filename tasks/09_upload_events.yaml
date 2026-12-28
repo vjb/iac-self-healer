@@ -1,0 +1,47 @@
+task: |
+  Create a private S3 bucket that announces new uploads on an SQS queue.
+  - Creating any object whose key starts with incoming/ sends an event to the queue. Other keys send nothing.
+  - A queue policy lets the S3 service send messages to that queue, limited to this AWS account.
+  - The policy exists before the bucket, because S3 checks it when the bucket is created.
+reference: |
+  AWSTemplateFormatVersion: "2010-09-09"
+  Resources:
+    Uploads:
+      Type: AWS::SQS::Queue
+    UploadsPolicy:
+      Type: AWS::SQS::QueuePolicy
+      Properties:
+        Queues: [!Ref Uploads]
+        PolicyDocument:
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal: {Service: s3.amazonaws.com}
+              Action: sqs:SendMessage
+              Resource: !GetAtt Uploads.Arn
+              Condition:
+                StringEquals: {"aws:SourceAccount": !Ref "AWS::AccountId"}
+    Files:
+      Type: AWS::S3::Bucket
+      DependsOn: UploadsPolicy
+      Properties:
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+        NotificationConfiguration:
+          QueueConfigurations:
+            - Event: "s3:ObjectCreated:*"
+              Queue: !GetAtt Uploads.Arn
+              Filter:
+                S3Key:
+                  Rules:
+                    - {Name: prefix, Value: incoming/}
+mutants:
+  - fault: every key sends an event
+    path: [Files, Properties, NotificationConfiguration, QueueConfigurations, 0, Filter]
+  - fault: the bucket does not wait for the policy
+    path: [Files, DependsOn]
+  - fault: S3 in any account may send
+    path: [UploadsPolicy, Properties, PolicyDocument, Statement, 0, Condition]
