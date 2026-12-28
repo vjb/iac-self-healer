@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: python -m healer get-guard
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      # Ubuntu stops ordinary programs from making network namespaces. Allow it, then insist that it works.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "REQUIRE_KERNEL_NETWORK=1" >> "$GITHUB_ENV"
+      - run: pytest -q
+      - run: python -m healer dry-run
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dry-run-FAKE-models-${{ matrix.os }}
+          path: runs/
+          if-no-files-found: ignore
