@@ -104,3 +104,4 @@ def test_a_rejected_deployment_is_told_apart_from_a_gap_in_moto():
     assert (broken["ok"], broken["simulator_gap"]) == (False, True)
     refused = deploy({"Role": "nonsense", "Handler": "a.b", "Runtime": "python3.13", "Code": {"ZipFile": "x = 1"}})
     assert (refused["ok"], refused["simulator_gap"]) == (False, False)
+    assert refused["error"].startswith("ValidationException: 1 validation error")

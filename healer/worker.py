@@ -8,6 +8,7 @@ Python. Where the kernel allows it, Linux also takes the network away for real.
 
 import json
 import os
+import re
 import sys
 
 
@@ -132,6 +133,7 @@ def unsupported_types(template):
 
 def deploy(template):
     from botocore.exceptions import ClientError
+    from botocore.parsers import ResponseParserError
 
     result = {"ok": True, "error": "", "simulator_gap": False}
     try:
@@ -141,6 +143,11 @@ def deploy(template):
         # cfn-lint has already checked names and attributes, so these mean moto lacks the feature.
         gap = "undefined resource" in text or "attribute" in text.lower()
         result = {"ok": False, "error": text[:500], "simulator_gap": gap}
+    except ResponseParserError as error:
+        # moto refused the resource, but wrapped the refusal in a form that boto3 can't read.
+        refused = re.search(r'"__type": "(\w+)", "message": "(.*)"\}', str(error))
+        text = f"{refused[1]}: {refused[2]}" if refused else str(error)
+        result = {"ok": False, "error": text[:500], "simulator_gap": refused is None}
     except Exception as error:  # moto itself broke; real AWS answers with a ClientError.
         result = {"ok": False, "error": f"{type(error).__name__}: {error}"[:500], "simulator_gap": True}
     result["not_simulated"] = unsupported_types(template)
