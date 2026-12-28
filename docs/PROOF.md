@@ -19,11 +19,11 @@ logic, not the service behind it.
 
 ## Full test run
 
-[GitHub run 52317588546](https://github.com/vjb/iac-self-healer/actions/runs/52317588546), 2026-12-28, commit `6ffd7e4`, Python 3.13. Last line of the tests on each system:
+[GitHub run 52325015947](https://github.com/vjb/iac-self-healer/actions/runs/52325015947), 2026-12-28, commit `ece5d56`, Python 3.13. Last line of the tests on each system:
 
 ```text
-ubuntu-24.04   109 passed in 227.13s (0:03:47)
-windows-2025   108 passed, 1 skipped in 289.76s (0:04:49)
+ubuntu-24.04   145 passed in 213.83s (0:03:33)
+windows-2025   144 passed, 1 skipped in 207.18s (0:03:27)
 ```
 
 The one skipped on Windows is the Linux network test. The same run also did the full dry run with fake models.
