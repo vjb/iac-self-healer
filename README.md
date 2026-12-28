@@ -128,8 +128,7 @@ This takes about eight minutes on a Windows laptop.
 
 ## More
 
-[Evidence](docs/PROOF.md) · [The experiment](docs/EXPERIMENT.md) · [Lessons](LESSONS.md) ·
-[Working on the code](AGENTS.md)
+[Proof for the claims here](docs/PROOF.md) · [The experiment](docs/EXPERIMENT.md) · [Lessons learned](LESSONS.md) · [Guide for coding agents](AGENTS.md) · [Agent skill](.claude/skills/add-benchmark-task/SKILL.md)
 
 ## Credits and licence
 
