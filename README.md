@@ -74,7 +74,7 @@ pip install -e ".[dev]" && pytest -q
 
 - The connection to real models has been tested only with stand-in replies.
 - Ten tasks can reveal only a large difference between the methods.
-- moto skips some AWS features, so a solved template could still fail on real AWS.
+- moto skips some AWS features and accepts many mistakes that AWS refuses, so a solved template could still fail there.
 - Lambda code inside a template is never run, only its settings are checked.
 - Model-written tests run in a separate process with no keys, a time limit, a temporary folder and blocks on network,
   files and other programs. The blocks are inside Python and would not hold against code built to escape. Linux can also
