@@ -8,6 +8,8 @@ queues.
 **There is no measured result yet.** The benchmark is built and its checks work, but it has not been run with real
 models. Earlier versions of this project tried to improve prompts automatically and never showed an improvement.
 
+<img src="docs/demo.svg" alt="Recording of a practice run with fake AI models and real checks. Three tasks run. Two fail a check on the first try and pass on the second. The final verdict is: none, because the models are fake." width="780">
+
 ## Try it
 
 You need Python 3.12 or later. No keys, no AWS account and no payment.
